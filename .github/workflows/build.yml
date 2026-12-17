@@ -1,0 +1,75 @@
+name: Perekam Layar FPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_patch:
+        description: "Jalankan patch/apply.py sebelum build"
+        type: boolean
+        default: false
+
+env:
+  APK: PerekamLayar-16_2_0_022.apk
+  APKTOOL_VERSION: "2.11.1"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cek APK ada
+        run: test -f "$APK" || { echo "::error::Taruh $APK di root repo"; exit 1; }
+
+      - name: Unduh apktool
+        run: curl -fsSL -o apktool.jar "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar"
+
+      - name: Ekstrak (decode) APK
+        run: java -jar apktool.jar d -f -o work "$APK"
+
+      - name: Dump bagian FPS
+        run: |
+          mkdir -p dump
+          grep -rlE 'getTargetFps|max-fps-to-encoder|screen_record_video_fps|screen_record_fps|videoFpsListItem|getSupportedFrameRatesFor|os_Stable_frame_rate' work/smali* \
+            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done
+          grep -rniE 'fps|frame rate|frame_rate' work/res --include=*.xml > dump/res_fps_hits.txt || true
+          grep -rlE 'fps|FPS' work/res --include=*.xml \
+            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done
+          cp work/AndroidManifest.xml work/apktool.yml dump/
+          find dump -type f | tee dump/dump_listing.txt
+
+      - name: Upload dump
+        uses: actions/upload-artifact@v4
+        with:
+          name: dump-fps
+          path: dump
+
+      - name: Patch
+        if: inputs.apply_patch
+        run: python3 patch/apply.py work
+
+      - name: Build
+        run: java -jar apktool.jar b -o unsigned.apk work
+
+      - name: Zipalign dan tanda tangan
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f -p 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore ks.jks -storepass android -keypass android \
+            -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Ryo Yamada"
+          mkdir -p out
+          "$BT/apksigner" sign --ks ks.jks --ks-pass pass:android --key-pass pass:android \
+            --out out/PerekamLayar-16_2_0_022-fps.apk aligned.apk
+          "$BT/apksigner" verify out/PerekamLayar-16_2_0_022-fps.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PerekamLayar-fps
+          path: out/*.apk
+          
