@@ -9,7 +9,7 @@ on:
         default: false
 
 env:
-  APK: PerekamLayar-16_2_0_022.apk
+  APK: PerekamLayar-16.2.0.022.apk
   APKTOOL_VERSION: "2.11.1"
 
 jobs:
