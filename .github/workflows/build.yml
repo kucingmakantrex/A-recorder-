@@ -39,10 +39,15 @@ jobs:
       - name: Dump bagian FPS
         run: |
           mkdir -p dump
-          grep -rlE 'getTargetFps|max-fps-to-encoder|screen_record_video_fps|screen_record_fps|videoFpsListItem|getSupportedFrameRatesFor|os_Stable_frame_rate' work/smali* \
-            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done || true
-          find work -iname '*fps*' -name '*.smali' \
-            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done || true
+          S=$(ls -d work/smali* | head -1)
+          for d in J1 Q1 G1 F1; do
+            if [ -d "$S/$d" ]; then
+              mkdir -p "dump/$S/$d"
+              cp -r "$S/$d/." "dump/$S/$d/"
+            fi
+          done
+          mkdir -p "dump/$S/com/transsion/screenrecorder"
+          cp -r "$S/com/transsion/screenrecorder/." "dump/$S/com/transsion/screenrecorder/" || true
           cp work/AndroidManifest.xml work/apktool.yml dump/ || true
           find dump -type f | tee dump/dump_listing.txt
 
