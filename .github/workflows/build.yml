@@ -9,7 +9,6 @@ on:
         default: false
 
 env:
-  APK: PerekamLayar-16.2.0.022.apk
   APKTOOL_VERSION: "2.11.1"
 
 jobs:
@@ -23,24 +22,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Cek APK ada
-        run: test -f "$APK" || { echo "::error::Taruh $APK di root repo"; exit 1; }
+      - name: Cari APK
+        run: |
+          f=$(find . -maxdepth 3 -iname '*.apk' -not -path './work/*' | head -1)
+          echo "Ditemukan: $f"
+          ls -la
+          test -n "$f" || { echo "::error::Tidak ada file .apk di repo"; exit 1; }
+          echo "APK=$f" >> "$GITHUB_ENV"
 
       - name: Unduh apktool
         run: curl -fsSL -o apktool.jar "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar"
 
-      - name: Ekstrak (decode) APK
-        run: java -jar apktool.jar d -f -o work "$APK"
+      - name: Ekstrak (decode) APK tanpa resource
+        run: java -jar apktool.jar d -f -r -o work "$APK"
 
       - name: Dump bagian FPS
         run: |
           mkdir -p dump
           grep -rlE 'getTargetFps|max-fps-to-encoder|screen_record_video_fps|screen_record_fps|videoFpsListItem|getSupportedFrameRatesFor|os_Stable_frame_rate' work/smali* \
-            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done
-          grep -rniE 'fps|frame rate|frame_rate' work/res --include=*.xml > dump/res_fps_hits.txt || true
-          grep -rlE 'fps|FPS' work/res --include=*.xml \
-            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done
-          cp work/AndroidManifest.xml work/apktool.yml dump/
+            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done || true
+          find work -iname '*fps*' -name '*.smali' \
+            | while read -r f; do mkdir -p "dump/$(dirname "$f")"; cp "$f" "dump/$f"; done || true
+          cp work/AndroidManifest.xml work/apktool.yml dump/ || true
           find dump -type f | tee dump/dump_listing.txt
 
       - name: Upload dump
@@ -64,8 +67,8 @@ jobs:
             -alias key -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Ryo Yamada"
           mkdir -p out
           "$BT/apksigner" sign --ks ks.jks --ks-pass pass:android --key-pass pass:android \
-            --out out/PerekamLayar-16_2_0_022-fps.apk aligned.apk
-          "$BT/apksigner" verify out/PerekamLayar-16_2_0_022-fps.apk
+            --out out/PerekamLayar-fps.apk aligned.apk
+          "$BT/apksigner" verify out/PerekamLayar-fps.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
